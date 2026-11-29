@@ -24,3 +24,7 @@ Emotionally engaging
 Accessible anytime
 
 Whether you're curious, struggling, or seeking guidance — this app meets you where you are.
+
+## Run the app locally
+
+Download [bible-bff-github.zip](./bible-bff-github.zip), extract it, and open the `bible-bff-github` folder containing `index.html`. From that folder run `python3 -m http.server 8000 --bind 127.0.0.1` and visit `http://127.0.0.1:8000/`. The extracted README includes the settings steps for AI features. If you enter an Anthropic API key, the app stores it in your browser and sends it to Anthropic when making API calls.
