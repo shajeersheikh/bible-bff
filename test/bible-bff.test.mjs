@@ -20,23 +20,23 @@ function makeClient({ key = "test-key", response, fetchImpl } = {}) {
       json: async () => ({ content: [{ type: "text", text: "A helpful answer." }] })
     };
   });
-  const callAI = vm.runInNewContext(`(${helperMatch[0]})`, { sessionStorage: storage, fetch });
+  const callAI = vm.runInNewContext(\`(\${helperMatch[0]})\`, { sessionStorage: storage, fetch });
   return { callAI, calls };
 }
 
 test("all inline JavaScript blocks parse", () => {
-  const blocks = [...html.matchAll(/<script(?:\\s[^>]*)?>([\\s\\S]*?)<\\/script>/gi)]
+  const blocks = [...html.matchAll(/<script(?:\s[^>]*)?>([\s\S]*?)<\/script>/gi)]
     .map(match => match[1]).filter(source => source.trim());
   assert.ok(blocks.length >= 2, "expected inline script blocks");
   for (const [index, source] of blocks.entries()) {
-    assert.doesNotThrow(() => new vm.Script(source), `inline script ${index + 1} should parse`);
+    assert.doesNotThrow(() => new vm.Script(source), \`inline script \${index + 1} should parse\`);
   }
 });
 
 test("HTML document closes body and html after the scripts", () => {
-  assert.match(html, /<\\/body>\\s*<\\/html>\\s*$/i);
-  assert.equal((html.match(/<\\/body>/gi) || []).length, 1);
-  assert.equal((html.match(/<\\/html>/gi) || []).length, 1);
+  assert.match(html, /<\/body>\s*<\/html>\s*$/i);
+  assert.equal((html.match(/<\/body>/gi) || []).length, 1);
+  assert.equal((html.match(/<\/html>/gi) || []).length, 1);
 });
 
 test("AI requests fail clearly when no session key is configured", async () => {
@@ -64,13 +64,17 @@ test("AI helper reports provider HTTP errors", async () => {
 });
 
 test("chat uses the shared authenticated helper and preserves recent context", () => {
-  assert.match(html, /callAI\\(CHAT_SYS,text,chatHist\\)/);
-  assert.doesNotMatch(html, /fetch\\(['"]https:\\/\\/api\\.anthropic\\.com\\/v1\\/messages['"]/);
-  assert.match(html, /chatHist=chatHist\\.slice\\(-20\\)/);
+  const start = html.indexOf("async function sendChat()");
+  const end = html.indexOf("\nfunction addMsg", start);
+  assert.ok(start >= 0 && end > start, "sendChat function should exist");
+  const chatSource = html.slice(start, end);
+  assert.ok(chatSource.includes("callAI(CHAT_SYS,text,chatHist)"));
+  assert.ok(!chatSource.includes("api.anthropic.com"));
+  assert.ok(chatSource.includes("chatHist=chatHist.slice(-20)"));
 });
 
 test("API key is session-scoped rather than persisted in localStorage", () => {
-  assert.match(html, /sessionStorage\\.setItem\\(['"]bff_api_key/);
-  assert.match(html, /sessionStorage\\.removeItem\\(['"]bff_api_key/);
-  assert.doesNotMatch(html, /localStorage\\.(?:getItem|setItem|removeItem)\\(['"]bff_api_key/);
+  assert.ok(html.includes("sessionStorage.setItem('bff_api_key'"));
+  assert.ok(html.includes("sessionStorage.removeItem('bff_api_key'"));
+  assert.ok(!/localStorage\.(?:getItem|setItem|removeItem)\(['"]bff_api_key/.test(html));
 });
