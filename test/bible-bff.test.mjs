@@ -20,7 +20,7 @@ function makeClient({ key = "test-key", response, fetchImpl } = {}) {
       json: async () => ({ content: [{ type: "text", text: "A helpful answer." }] })
     };
   });
-  const callAI = vm.runInNewContext(\`(\${helperMatch[0]})\`, { sessionStorage: storage, fetch });
+  const callAI = vm.runInNewContext("(" + helperMatch[0] + ")", { sessionStorage: storage, fetch });
   return { callAI, calls };
 }
 
