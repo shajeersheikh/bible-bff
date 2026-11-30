@@ -650,7 +650,7 @@ select,input,textarea{font-family:var(--font-b);}
     <input class="api-key-inp" type="password" id="apiKeyInput" placeholder="sk-ant-api03-...">
     <button class="api-key-save" onclick="saveApiKey()">Save</button>
   </div>
-  <div style="font-size:9px;color:var(--muted2);margin-top:5px;line-height:1.5;">Required for AI Chat, Feeling & Tea features. Get yours at console.anthropic.com</div>
+  <div style="font-size:9px;color:var(--muted2);margin-top:5px;line-height:1.5;">Required for AI Chat, Feeling & Tea. Key is kept only for this tab session; browser-side keys are not production-secure.</div>
 </div>
 
 <!-- BOTTOM PLAYER -->
@@ -922,13 +922,24 @@ async function fetchVerse(q,ver){
 
 // ═══════════ AI CALL ═══════════
 async function callAI(system,userMsg){
+  const key=sessionStorage.getItem('bff_api_key')||'';
+  if(!key)throw new Error('Add your Anthropic API key in Settings to use AI features.');
   const r=await fetch('https://api.anthropic.com/v1/messages',{
-    method:'POST',headers:{'Content-Type':'application/json'},
+    method:'POST',
+    headers:{
+      'Content-Type':'application/json',
+      'x-api-key':key,
+      'anthropic-version':'2023-06-01',
+      'anthropic-dangerous-direct-browser-access':'true'
+    },
     body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:900,system,messages:[{role:'user',content:userMsg}]})
   });
-  const d=await r.json();
-  if(d.error)throw new Error(d.error.message||'AI error');
-  return d.content?.[0]?.text||'';
+  let d;
+  try{d=await r.json();}catch{throw new Error('Anthropic returned an unreadable response (HTTP '+r.status+').');}
+  if(!r.ok||d.error)throw new Error(d.error?.message||('Anthropic request failed (HTTP '+r.status+').'));
+  const answer=(d.content||[]).filter(part=>part.type==='text').map(part=>part.text).join('\\n').trim();
+  if(!answer)throw new Error('Anthropic returned no text. Please try again.');
+  return answer;
 }
 
 // ═══════════ STORIES ═══════════
@@ -1061,24 +1072,20 @@ async function sendChat(){
   document.getElementById('chatSend').disabled=true;
   addMsg('user','You',text);
   chatHist.push({role:'user',content:text});
+  chatHist=chatHist.slice(-20);
   document.getElementById('typingBub').style.display='flex';
   document.getElementById('chatMsgs').scrollTop=99999;
   try{
-    const r=await fetch('https://api.anthropic.com/v1/messages',{
-      method:'POST',headers:{'Content-Type':'application/json'},
-      body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:700,system:CHAT_SYS,messages:chatHist})
-    });
-    const d=await r.json();
-    const reply=d.content?.[0]?.text||'I\'m here bestie. Let me find the right words for you.';
+    const reply=await callAI(CHAT_SYS,text);
     chatHist.push({role:'assistant',content:reply});
+    addMsg('bff','Bible BFF',reply);
+  }catch(e){
+    addMsg('bff','Bible BFF','I could not complete that AI request. '+(e?.message||'Please check your connection and API key, then try again.'));
+  }finally{
     document.getElementById('typingBub').style.display='none';
-    addMsg('bff','Bible Bff',reply);
-  }catch{
-    document.getElementById('typingBub').style.display='none';
-    addMsg('bff','Bible Bff','Hey bestie, having connection trouble right now. But Philippians 4:6-7 says to bring everything to God in prayer. You are not alone. 💛');
+    document.getElementById('chatSend').disabled=false;
+    document.getElementById('chatMsgs').scrollTop=99999;
   }
-  document.getElementById('chatSend').disabled=false;
-  document.getElementById('chatMsgs').scrollTop=99999;
 }
 
 function addMsg(type,name,text){
@@ -1196,40 +1203,23 @@ function renderSaved(){
   });
 })();
 </script>
-</body>
-</html>
 <script>
 // ═══════════ API KEY ═══════════
 function saveApiKey(){
   const k=document.getElementById('apiKeyInput').value.trim();
-  localStorage.setItem('bff_api_key',k);
-  showToast(k?'API key saved ✓':'API key cleared');
-  patchCallAI();
+  try{
+    if(k)sessionStorage.setItem('bff_api_key',k);
+    else sessionStorage.removeItem('bff_api_key');
+    showToast(k?'API key active for this tab ✓':'API key cleared');
+  }catch{
+    showToast('Could not store the key in this browser session');
+  }
 }
-function patchCallAI(){
-  const k=localStorage.getItem('bff_api_key')||'';
-  if(!k)return;
-  window._savedKey=k;
-}
-// On load, restore key
+// Restore only for this browser tab session; never persist the key in localStorage.
 (function(){
-  const k=localStorage.getItem('bff_api_key')||'';
-  if(k){document.getElementById('apiKeyInput').value=k;window._savedKey=k;}
+  const k=sessionStorage.getItem('bff_api_key')||'';
+  if(k)document.getElementById('apiKeyInput').value=k;
 })();
-// Override callAI to inject saved key header if present
-const __origCallAI=window.callAI;
-window.callAI=async function(system,userMsg){
-  const k=window._savedKey||localStorage.getItem('bff_api_key')||'';
-  if(!k)return __origCallAI(system,userMsg);
-  const r=await fetch('https://api.anthropic.com/v1/messages',{
-    method:'POST',
-    headers:{'Content-Type':'application/json','x-api-key':k,'anthropic-version':'2023-06-01'},
-    body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:900,system,messages:[{role:'user',content:userMsg}]})
-  });
-  const d=await r.json();
-  if(d.error)throw new Error(d.error.message||'AI error');
-  return d.content?.[0]?.text||'';
-};
 
 // ═══════════ PRAYER JOURNAL ═══════════
 let prayers=JSON.parse(localStorage.getItem('bff_prayers')||'[]');
@@ -1335,3 +1325,5 @@ window.goPage=function(id,el){
 renderPrayers();
 renderPlan();
 </script>
+</body>
+</html>
