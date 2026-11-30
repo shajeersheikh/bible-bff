@@ -921,7 +921,7 @@ async function fetchVerse(q,ver){
 }
 
 // ═══════════ AI CALL ═══════════
-async function callAI(system,userMsg){
+async function callAI(system,userMsg,history){
   const key=sessionStorage.getItem('bff_api_key')||'';
   if(!key)throw new Error('Add your Anthropic API key in Settings to use AI features.');
   const r=await fetch('https://api.anthropic.com/v1/messages',{
@@ -932,12 +932,12 @@ async function callAI(system,userMsg){
       'anthropic-version':'2023-06-01',
       'anthropic-dangerous-direct-browser-access':'true'
     },
-    body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:900,system,messages:[{role:'user',content:userMsg}]})
+    body:JSON.stringify({model:'claude-sonnet-4-20250514',max_tokens:900,system,messages:Array.isArray(history)&&history.length?history:[{role:'user',content:userMsg}]})
   });
   let d;
   try{d=await r.json();}catch{throw new Error('Anthropic returned an unreadable response (HTTP '+r.status+').');}
   if(!r.ok||d.error)throw new Error(d.error?.message||('Anthropic request failed (HTTP '+r.status+').'));
-  const answer=(d.content||[]).filter(part=>part.type==='text').map(part=>part.text).join('\\n').trim();
+  const answer=(d.content||[]).filter(part=>part.type==='text').map(part=>part.text).join('\n').trim();
   if(!answer)throw new Error('Anthropic returned no text. Please try again.');
   return answer;
 }
@@ -1076,7 +1076,7 @@ async function sendChat(){
   document.getElementById('typingBub').style.display='flex';
   document.getElementById('chatMsgs').scrollTop=99999;
   try{
-    const reply=await callAI(CHAT_SYS,text);
+    const reply=await callAI(CHAT_SYS,text,chatHist);
     chatHist.push({role:'assistant',content:reply});
     addMsg('bff','Bible BFF',reply);
   }catch(e){
