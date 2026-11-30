@@ -29,7 +29,7 @@ test("all inline JavaScript blocks parse", () => {
     .map(match => match[1]).filter(source => source.trim());
   assert.ok(blocks.length >= 2, "expected inline script blocks");
   for (const [index, source] of blocks.entries()) {
-    assert.doesNotThrow(() => new vm.Script(source), \`inline script \${index + 1} should parse\`);
+    assert.doesNotThrow(() => new vm.Script(source), "inline script " + (index + 1) + " should parse");
   }
 });
 
