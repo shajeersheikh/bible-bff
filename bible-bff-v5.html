@@ -688,7 +688,9 @@ select,input,textarea{font-family:var(--font-b);}
 <script>
 // ═══════════ HELPERS ═══════════
 function esc(s){return String(s).replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;');}
-function escJS(s){return String(s).replaceAll('\\','\\\\').replaceAll('`','\\`').replaceAll('$','\\$').replaceAll('\n','\\n').replaceAll('\r','');}
+// Safe inside '...' and `...` JS strings that live in a double-quoted HTML attribute:
+// quotes, backslash, backtick, $, &, <, > become \uXXXX escapes (the JS engine decodes them, the HTML parser never sees them).
+function escJS(s){return String(s).replace(/[\\`$'"&<>\u2028\u2029\r\n]/g,c=>c==='\n'?'\\n':c==='\r'?'':'\\u'+c.charCodeAt(0).toString(16).padStart(4,'0'));}
 function showToast(m,dur=2400){const t=document.getElementById('toast');t.textContent=m;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),dur);}
 function copyText(t){navigator.clipboard.writeText(t||'').then(()=>showToast('Copied! ✓')).catch(()=>showToast('Copy failed'));}
 function exportScript(){if(!currentScript)return;const b=new Blob([currentTitle+'\n\n'+currentScript],{type:'text/plain'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download=(currentTitle||'bible-bff').replace(/\s+/g,'-').toLowerCase()+'.txt';a.click();URL.revokeObjectURL(u);showToast('Exported!');}
@@ -713,18 +715,21 @@ function toggleFav(ref,text){
 // ═══════════ STREAK ═══════════
 function getStreak(){return getL(SK.streak)||{count:0,lastDate:'',done:[]};}
 function saveStreak(s){setL(SK.streak,s);}
-function todayStr(){return new Date().toISOString().split('T')[0];}
+function dayStr(d){return d.toLocaleDateString('en-CA');} // YYYY-MM-DD in the user's own time zone
+function todayStr(){return dayStr(new Date());}
 
 function updateStreakUI(){
   const s=getStreak();
-  const n=s.count||0;
+  const yd=new Date();yd.setDate(yd.getDate()-1);
+  const alive=s.lastDate===todayStr()||s.lastDate===dayStr(yd);
+  const n=alive?(s.count||0):0;
   document.getElementById('streakNum').textContent=n+' day streak';
   const dots=document.getElementById('streakDots');
   const today=todayStr();
   // Show last 7 days
   dots.innerHTML=Array.from({length:7},(_,i)=>{
     const d=new Date();d.setDate(d.getDate()-6+i);
-    const ds=d.toISOString().split('T')[0];
+    const ds=dayStr(d);
     const isDone=(s.done||[]).includes(ds);
     const isToday=ds===today;
     const cls=isDone?'sdot done':isToday?'sdot today':'sdot';
@@ -738,7 +743,7 @@ function markDevotDone(){
   if(!(s.done||[]).includes(today)){
     s.done=[...(s.done||[]),today].slice(-30);
     const yesterday=new Date();yesterday.setDate(yesterday.getDate()-1);
-    const yStr=yesterday.toISOString().split('T')[0];
+    const yStr=dayStr(yesterday);
     if(s.lastDate===yStr||s.count===0)s.count=(s.count||0)+1;
     else if(s.lastDate!==today)s.count=1;
     s.lastDate=today;
@@ -1073,6 +1078,7 @@ async function sendChat(){
   addMsg('user','You',text);
   chatHist.push({role:'user',content:text});
   chatHist=chatHist.slice(-20);
+  while(chatHist.length&&chatHist[0].role==='assistant')chatHist.shift();
   document.getElementById('typingBub').style.display='flex';
   document.getElementById('chatMsgs').scrollTop=99999;
   try{
@@ -1151,7 +1157,7 @@ async function spillTeaTea(){
       <div class="to-text">${esc(script)}</div>
       <div class="to-actions">
         <button class="fr-btn" onclick="copyText(\`${escJS(script)}\`)">Copy Script</button>
-        <button class="fr-btn" onclick="(function(){const b=new Blob([\`${escJS(teaVerseRef+'\\n\\n'+script)}\`],{type:'text/plain'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download='bible-tea.txt';a.click();})()">Export .txt</button>
+        <button class="fr-btn" onclick="(function(){const b=new Blob([\`${escJS(teaVerseRef+'\n\n'+script)}\`],{type:'text/plain'});const u=URL.createObjectURL(b);const a=document.createElement('a');a.href=u;a.download='bible-tea.txt';a.click();})()">Export .txt</button>
         <button class="fr-btn primary" onclick="startNarrating(\`${escJS(script)}\`,\`${escJS(teaVerseRef)}\`)">🎙 Narrate</button>
       </div>`;
     btn.disabled=false;btn.textContent='☕ Spill The Tea';
@@ -1222,8 +1228,9 @@ function saveApiKey(){
 })();
 
 // ═══════════ PRAYER JOURNAL ═══════════
-let prayers=JSON.parse(localStorage.getItem('bff_prayers')||'[]');
-function savePrayers(){localStorage.setItem('bff_prayers',JSON.stringify(prayers));}
+function getArr(k,fallback,len){const v=getL(k);return Array.isArray(v)&&(!len||v.length===len)?v:fallback;}
+let prayers=getArr('bff_prayers',[]);
+function savePrayers(){try{localStorage.setItem('bff_prayers',JSON.stringify(prayers));}catch{}}
 function renderPrayers(){
   const list=document.getElementById('prayerList');if(!list)return;
   const total=prayers.length,answered=prayers.filter(p=>p.answered).length;
@@ -1258,7 +1265,7 @@ const PLAN=[
   {day:6,ref:'Psalm 23:1-4',q:'psalm 23:1-4',title:'The Lord is my shepherd'},
   {day:7,ref:'Romans 15:13',q:'romans 15:13',title:'Overflow with hope'},
 ];
-let planProg=JSON.parse(localStorage.getItem('bff_plan7')||'[false,false,false,false,false,false,false]');
+let planProg=getArr('bff_plan7',[false,false,false,false,false,false,false],7);
 function renderPlan(){
   const cont=document.getElementById('planDays');if(!cont)return;
   const done=planProg.filter(Boolean).length;
@@ -1272,7 +1279,7 @@ function renderPlan(){
       <div class="day-chk" onclick="event.stopPropagation();togglePlanDay(${i})">${planProg[i]?'✓':''}</div>
     </div>`).join('');
 }
-function togglePlanDay(i){planProg[i]=!planProg[i];localStorage.setItem('bff_plan7',JSON.stringify(planProg));renderPlan();if(planProg[i])showToast('Day '+PLAN[i].day+' done! 🔥');}
+function togglePlanDay(i){planProg[i]=!planProg[i];setL('bff_plan7',planProg);renderPlan();if(planProg[i])showToast('Day '+PLAN[i].day+' done! 🔥');}
 async function playPlanDay(i){
   const p=PLAN[i];showToast('Loading '+p.ref+'...');
   try{const v=await fetchVerse(p.q,'kjv');const sc=await callAI(STORY_SYS,`Passage: ${v.ref}\n\n"${v.text}"`)||v.text;startNarrating(sc,p.title);addHistory(v.ref,v.text,'plan');}

@@ -31,7 +31,6 @@ The app is a standalone HTML experience; no frontend build step is required.
 
 3. Open [http://127.0.0.1:8000/bible-bff-v5.html](http://127.0.0.1:8000/bible-bff-v5.html).
 
-You can also download the bundled [standalone app archive](./bible-bff-github.zip) and follow the included setup notes.
 
 ## Optional AI setup
 
