@@ -78,3 +78,45 @@ test("API key is session-scoped rather than persisted in localStorage", () => {
   assert.ok(html.includes("sessionStorage.removeItem('bff_api_key'"));
   assert.ok(!/localStorage\.(?:getItem|setItem|removeItem)\(['"]bff_api_key/.test(html));
 });
+
+// ---- regression tests for the inline-handler quoting bug and storage hardening ----
+const escJSSource = html.match(/function escJS\(s\)\{[^\n]*\}/)[0];
+const escJS = vm.runInNewContext("(" + escJSSource + ")");
+
+test("escJS output survives inside '...' and `...` literals and a double-quoted attribute", () => {
+  const nasty = [
+    "God's love", 'He said "hi"', "back`tick ${alert(1)}", "line1\nline2", "a\\b", "<img src=x onerror=alert(1)>",
+    "&amp; &#39; \" onmouseover=\"alert(1)", "  separator"
+  ];
+  for (const value of nasty) {
+    const escaped = escJS(value);
+    assert.doesNotMatch(escaped, /["'<>&]/, "no raw HTML-significant characters may remain");
+    const expected = value.replace(/\r/g, "");
+    assert.equal(vm.runInNewContext("'" + escaped + "'"), expected);
+    assert.equal(vm.runInNewContext("`" + escaped + "`"), expected);
+  }
+});
+
+test("escJS leaves ordinary verse text readable", () => {
+  assert.equal(escJS("For God so loved the world"), "For God so loved the world");
+});
+
+test("dates use the local time zone, not UTC", () => {
+  assert.match(html, /function dayStr\(d\)\{return d\.toLocaleDateString\('en-CA'\);\}/);
+  assert.doesNotMatch(html, /toISOString\(\)\.split\('T'\)/);
+});
+
+test("stored JSON is parsed defensively", () => {
+  // the only direct parse left is the try/catch inside getL
+  assert.equal((html.match(/JSON\.parse\(localStorage\.getItem/g) || []).length, 1);
+  const getArrSource = html.match(/function getArr\(k,fallback,len\)\{[^\n]*\}/)[0];
+  const make = stored => vm.runInNewContext(`(${getArrSource})`, { getL: () => stored });
+  assert.deepEqual(make({ not: "an array" })("k", []), []);
+  assert.deepEqual(make(null)("k", [1]), [1]);
+  assert.deepEqual(make([true, false])("k", [0], 7), [0]);
+  assert.deepEqual(make([1, 2, 3])("k", []), [1, 2, 3]);
+});
+
+test("chat history is trimmed so it never starts with an assistant turn", () => {
+  assert.match(html, /while\(chatHist\.length&&chatHist\[0\]\.role==='assistant'\)chatHist\.shift\(\);/);
+});
