@@ -1,4 +1,4 @@
-# Bible BFF — AI-Powered Bible Study Companion
+# Bible BFF — Browser-Based Bible Study Companion with Optional AI
 
 A browser-based Bible study app for exploring Scripture through daily devotionals, verse search, story context, guided reading plans, prayer journaling, and optional AI-assisted explanations.
 
